@@ -1,0 +1,113 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  UTM_IPA_URL: https://github.com/utmapp/UTM/releases/download/v5.0.9-2/UTM.ipa
+  UTM_ENGINE_KEY: utm-engine-5.0.9-2
+
+jobs:
+  build:
+    name: Build iOSCodeEditor
+    runs-on: macos-15
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore QEMU engine cache
+        id: engine
+        uses: actions/cache/restore@v4
+        with:
+          path: cache/UTM.ipa
+          key: ${{ env.UTM_ENGINE_KEY }}
+
+      - name: Fetch QEMU engine
+        if: steps.engine.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p cache
+          curl -L --retry 5 --retry-delay 5 -o cache/UTM.ipa "$UTM_IPA_URL"
+          ls -lh cache/UTM.ipa
+
+      - name: Save QEMU engine cache
+        if: steps.engine.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: cache/UTM.ipa
+          key: ${{ env.UTM_ENGINE_KEY }}
+
+      - name: Collect engine frameworks
+        run: |
+          rm -rf cache/utm && mkdir -p cache/utm
+          unzip -q cache/UTM.ipa -d cache/utm
+          APP_DIR="$(ls -d cache/utm/Payload/*.app | head -1)"
+          echo "engine app: $APP_DIR"
+          python3 scripts/collect_frameworks.py "$APP_DIR" build/Frameworks qemu-aarch64-softmmu
+          mkdir -p build/qemu
+          find "$APP_DIR/qemu" -maxdepth 1 -type f -size -2M -exec cp {} build/qemu/ \;
+          du -sh build/Frameworks build/qemu
+
+      - name: Build kernel and initramfs
+        run: python3 scripts/make_rootfs.py
+
+      - name: Install tooling
+        run: brew install xcodegen ldid
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Build app (unsigned)
+        run: |
+          xcodebuild \
+            -project IOSCodeEditor.xcodeproj \
+            -scheme IOSCodeEditor \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build | tail -40
+
+      - name: Assemble bundle
+        run: |
+          set -e
+          APP_PATH="build/dd/Build/Products/Release-iphoneos/IOSCodeEditor.app"
+          test -d "$APP_PATH"
+          mkdir -p "$APP_PATH/Frameworks" "$APP_PATH/Kernel" "$APP_PATH/qemu"
+          cp -R build/Frameworks/. "$APP_PATH/Frameworks/"
+          cp build/kernel/vmlinuz "$APP_PATH/Kernel/vmlinuz"
+          cp build/kernel/initramfs.cpio.gz "$APP_PATH/Kernel/initramfs.cpio.gz"
+          cp build/qemu/* "$APP_PATH/qemu/" 2>/dev/null || true
+          ls -la "$APP_PATH"
+          du -sh "$APP_PATH"
+
+      - name: Sign (ldid) and package IPA
+        run: |
+          set -e
+          APP_PATH="build/dd/Build/Products/Release-iphoneos/IOSCodeEditor.app"
+          for FW in "$APP_PATH"/Frameworks/*.framework; do
+            NAME="$(basename "$FW" .framework)"
+            if [ -f "$FW/$NAME" ]; then
+              ldid -S "$FW/$NAME"
+            fi
+          done
+          ldid -S"Sources/IOSCodeEditor.entitlements" "$APP_PATH/IOSCodeEditor"
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          cd build
+          rm -f IOSCodeEditor.ipa
+          zip -qry IOSCodeEditor.ipa Payload
+          ls -lh IOSCodeEditor.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: IOSCodeEditor-ipa
+          path: build/IOSCodeEditor.ipa
+          retention-days: 30
