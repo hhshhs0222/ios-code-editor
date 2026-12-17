@@ -58,7 +58,7 @@ final class EditorTextView: UIView, UITextViewDelegate {
         textView.smartInsertDeleteType = .no
         textView.alwaysBounceVertical = true
         textView.keyboardDismissMode = .interactive
-        textView.textContainerInset = UIEdgeInsets(top: 10, left: 8, right: 8, bottom: 32)
+        textView.textContainerInset = UIEdgeInsets(top: 10, left: 8, bottom: 32, right: 8)
         textView.textContainer.lineFragmentPadding = 0
         textView.indicatorStyle = .white
         textView.typingAttributes = [
@@ -130,9 +130,11 @@ final class GutterView: UIView {
     private let font = Theme.codeFont(11)
 
     override func draw(_ rect: CGRect) {
-        guard let tv = textView, let lm = tv.layoutManager, let tc = tv.textContainer else { return }
+        guard let tv = textView else { return }
+        let lm = tv.layoutManager
+        let tc = tv.textContainer
         Theme.uiPanel.setFill()
-        rect.fill()
+        UIRectFill(rect)
 
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
