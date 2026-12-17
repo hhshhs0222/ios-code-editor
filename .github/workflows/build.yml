@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel]
+        os: [macos-15-intel, macos-15]
 
     steps:
       - name: Checkout
@@ -58,56 +58,10 @@ jobs:
       - name: Build kernel and initramfs
         run: python3 scripts/make_rootfs.py
 
-      - name: Install tooling
-        run: brew install xcodegen ldid
-
-      - name: Generate Xcode project
-        run: xcodegen generate --spec project.yml
-
-      - name: Build app (unsigned)
+      - name: Build app and package IPA
         run: |
-          xcodebuild \
-            -project IOSCodeEditor.xcodeproj \
-            -scheme IOSCodeEditor \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build/dd \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            build | tail -40
-
-      - name: Assemble bundle
-        run: |
-          set -e
-          APP_PATH="build/dd/Build/Products/Release-iphoneos/IOSCodeEditor.app"
-          test -d "$APP_PATH"
-          mkdir -p "$APP_PATH/Frameworks" "$APP_PATH/Kernel" "$APP_PATH/qemu"
-          cp -R build/Frameworks/. "$APP_PATH/Frameworks/"
-          cp build/kernel/vmlinuz "$APP_PATH/Kernel/vmlinuz"
-          cp build/kernel/initramfs.cpio.gz "$APP_PATH/Kernel/initramfs.cpio.gz"
-          cp build/qemu/* "$APP_PATH/qemu/" 2>/dev/null || true
-          ls -la "$APP_PATH"
-          du -sh "$APP_PATH"
-
-      - name: Sign (ldid) and package IPA
-        run: |
-          set -e
-          APP_PATH="build/dd/Build/Products/Release-iphoneos/IOSCodeEditor.app"
-          for FW in "$APP_PATH"/Frameworks/*.framework; do
-            NAME="$(basename "$FW" .framework)"
-            if [ -f "$FW/$NAME" ]; then
-              ldid -S "$FW/$NAME"
-            fi
-          done
-          ldid -S"Sources/IOSCodeEditor.entitlements" "$APP_PATH/IOSCodeEditor"
-          rm -rf build/Payload
-          mkdir -p build/Payload
-          cp -R "$APP_PATH" build/Payload/
-          cd build
-          rm -f IOSCodeEditor.ipa
-          zip -qry IOSCodeEditor.ipa Payload
-          ls -lh IOSCodeEditor.ipa
+          chmod +x scripts/build_app.sh
+          ./scripts/build_app.sh
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
