@@ -4,6 +4,10 @@ import SwiftUI
 struct IOSCodeEditorApp: App {
     @StateObject private var qemu = QEMUController()
 
+    init() {
+        MSTCrashLog.install()
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()

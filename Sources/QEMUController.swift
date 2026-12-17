@@ -37,7 +37,12 @@ final class QEMUController: ObservableObject {
     // MARK: - Boot
 
     func boot() {
-        guard phase == .idle else { return }
+        switch phase {
+        case .idle, .failed:
+            break
+        default:
+            return
+        }
         guard MSTQemu.engineExists() else {
             phase = .failed("缺少 QEMU 引擎")
             appendLine("引擎文件缺失，安装包不完整。")

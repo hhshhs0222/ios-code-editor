@@ -57,7 +57,6 @@ struct ContentView: View {
         }
         .background(Theme.background)
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .onAppear { qemu.boot() }
         .sheet(item: $prompt) { kind in
             promptSheet(kind)
         }
@@ -108,6 +107,25 @@ struct ContentView: View {
         promptText = ""
     }
 
+    private var primaryIcon: String {
+        switch qemu.phase {
+        case .idle: return "power"
+        case .failed: return "arrow.clockwise"
+        case .ready: return "play.fill"
+        default: return "hourglass"
+        }
+    }
+
+    private var primaryLabel: String {
+        switch qemu.phase {
+        case .idle: return "启动 Linux"
+        case .failed: return "重试"
+        case .ready: return "运行"
+        case .booting: return "装载引擎"
+        case .waitingForShell: return "启动中"
+        }
+    }
+
     // MARK: - Header
 
     private func header(compact: Bool) -> some View {
@@ -156,11 +174,18 @@ struct ContentView: View {
 
             Button {
                 workspace.flush()
-                qemu.run(code: workspace.text, fileName: workspace.currentFile)
+                switch qemu.phase {
+                case .idle, .failed:
+                    qemu.boot()
+                case .ready:
+                    qemu.run(code: workspace.text, fileName: workspace.currentFile)
+                default:
+                    break
+                }
             } label: {
                 HStack(spacing: 5) {
-                    Image(systemName: "play.fill").font(.system(size: 11))
-                    Text("运行").font(.system(size: 12, weight: .semibold))
+                    Image(systemName: primaryIcon).font(.system(size: 11))
+                    Text(primaryLabel).font(.system(size: 12, weight: .semibold))
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
@@ -169,7 +194,7 @@ struct ContentView: View {
                 .cornerRadius(7)
             }
             .buttonStyle(.plain)
-            .disabled(qemu.phase != .ready)
+            .disabled(qemu.phase == .booting || qemu.phase == .waitingForShell)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

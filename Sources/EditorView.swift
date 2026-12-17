@@ -27,7 +27,14 @@ struct EditorView: UIViewRepresentable {
 /// UITextView + line-number gutter + syntax highlighting.
 final class EditorTextView: UIView, UITextViewDelegate {
 
-    private let textView = UITextView()
+    /// TextKit 1 on purpose: the gutter reads `layoutManager`, and touching it on a
+    /// TextKit 2 text view after layout raises an exception on iOS 16 and later.
+    private let textView: UITextView = {
+        if #available(iOS 16.0, *) {
+            return UITextView(usingTextLayoutManager: false)
+        }
+        return UITextView()
+    }()
     private let gutter = GutterView()
     private let font: UIFont
 
