@@ -4,11 +4,28 @@ struct ContentView: View {
     @EnvironmentObject var qemu: QEMUController
     @StateObject private var workspace = Workspace()
 
-    @State private var showNewFile = false
-    @State private var newFileName = ""
-    @State private var renameTarget: String?
-    @State private var renameText = ""
+    @State private var prompt: PromptKind?
+    @State private var promptText = ""
     @State private var terminalVisible = true
+
+    private enum PromptKind: Identifiable {
+        case create
+        case rename(String)
+
+        var id: String {
+            switch self {
+            case .create: return "create"
+            case .rename(let name): return "rename-" + name
+            }
+        }
+
+        var title: String {
+            switch self {
+            case .create: return "新建文件"
+            case .rename: return "重命名"
+            }
+        }
+    }
 
     private var codeBinding: Binding<String> {
         Binding(get: { workspace.text }, set: { workspace.updateText($0) })
@@ -41,30 +58,54 @@ struct ContentView: View {
         .background(Theme.background)
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .onAppear { qemu.boot() }
-        .alert("新建文件", isPresented: $showNewFile) {
-            TextField("文件名", text: $newFileName)
-            Button("创建") {
-                _ = workspace.createFile(named: newFileName)
-                workspace.flush()
-                newFileName = ""
-            }
-            Button("取消", role: .cancel) { newFileName = "" }
-        } message: {
-            Text("例如 note.sh、main.py")
+        .sheet(item: $prompt) { kind in
+            promptSheet(kind)
         }
-        .alert("重命名", isPresented: Binding(
-            get: { renameTarget != nil },
-            set: { if !$0 { renameTarget = nil } }
-        )) {
-            TextField("新名字", text: $renameText)
-            Button("确定") {
-                if let target = renameTarget {
-                    _ = workspace.rename(target, to: renameText)
+    }
+
+    private func promptSheet(_ kind: PromptKind) -> some View {
+        NavigationView {
+            VStack(alignment: .leading, spacing: 14) {
+                TextField("文件名", text: $promptText)
+                    .font(.system(size: 14, design: .monospaced))
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled(true)
+                    .padding(10)
+                    .background(Theme.panelAlt)
+                    .cornerRadius(8)
+                Text("例如 note.sh、main.py")
+                    .font(.system(size: 11))
+                    .foregroundColor(Theme.dim)
+                Spacer()
+            }
+            .padding(16)
+            .background(Theme.background.ignoresSafeArea())
+            .navigationTitle(kind.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { prompt = nil }
+                        .foregroundColor(Theme.dim)
                 }
-                renameTarget = nil
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("确定") { commitPrompt(kind) }
+                        .foregroundColor(Theme.accent)
+                }
             }
-            Button("取消", role: .cancel) { renameTarget = nil }
         }
+        .preferredColorScheme(.dark)
+    }
+
+    private func commitPrompt(_ kind: PromptKind) {
+        switch kind {
+        case .create:
+            _ = workspace.createFile(named: promptText)
+            workspace.flush()
+        case .rename(let name):
+            _ = workspace.rename(name, to: promptText)
+        }
+        prompt = nil
+        promptText = ""
     }
 
     // MARK: - Header
@@ -84,7 +125,10 @@ struct ContentView: View {
                         }
                     }
                     Divider()
-                    Button("新建文件") { showNewFile = true }
+                    Button("新建文件") {
+                        promptText = ""
+                        prompt = .create
+                    }
                 } label: {
                     HStack(spacing: 4) {
                         Text(workspace.currentFile)
@@ -142,7 +186,8 @@ struct ContentView: View {
                     .foregroundColor(Theme.dim)
                 Spacer()
                 Button {
-                    showNewFile = true
+                    promptText = ""
+                    prompt = .create
                 } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 11))
@@ -202,8 +247,8 @@ struct ContentView: View {
         .buttonStyle(.plain)
         .contextMenu {
             Button("重命名") {
-                renameText = name
-                renameTarget = name
+                promptText = name
+                prompt = .rename(name)
             }
             Button("删除", role: .destructive) {
                 workspace.delete(name)
