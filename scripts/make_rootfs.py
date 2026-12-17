@@ -25,20 +25,21 @@ export HOME=/root
 busybox mount -t proc none /proc
 busybox mount -t sysfs none /sys
 busybox mount -t devtmpfs none /dev 2>/dev/null
-busybox mkdir -p /tmp /run
+busybox mkdir -p /tmp
 busybox mount -t tmpfs none /tmp 2>/dev/null
-busybox hostname moustache
 echo 127.0.0.1 localhost > /etc/hosts
-echo "nameserver 10.0.2.3" > /etc/resolv.conf
 busybox ip link set lo up 2>/dev/null
 busybox ip link set eth0 up 2>/dev/null
-busybox udhcpc -i eth0 -q -n -t 2 -b >/dev/null 2>&1 &
+busybox ip addr add 10.0.2.15/24 dev eth0 2>/dev/null
+busybox ip route add default via 10.0.2.2 2>/dev/null
+printf "nameserver 10.0.2.3\nnameserver 223.5.5.5\n" > /etc/resolv.conf
+read -r rel < /etc/alpine-release 2>/dev/null
 printf "
   MOUSTACHE Linux Â· aarch64 Â· Alpine %s
 
   ready Â· type commands, or press â¶ to run the file
 
-" "$(cat /etc/alpine-release 2>/dev/null)"
+" "${rel:-3}"
 echo MSTREADY
 exec /bin/sh -i < /dev/ttyAMA0 > /dev/ttyAMA0 2>&1
 """
