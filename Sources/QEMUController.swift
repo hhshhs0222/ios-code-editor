@@ -34,6 +34,15 @@ final class QEMUController: ObservableObject {
     private let sendQueue = DispatchQueue(label: "moustache.qemu.serial")
     private let maxOutput = 300_000
 
+    /// Last lines of a log file in Documents, so a failed boot shows its reason inline.
+    private func logTail(_ name: String, lines: Int) -> String {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        guard let url = docs?.appendingPathComponent(name),
+              let body = try? String(contentsOf: url, encoding: .utf8), !body.isEmpty else { return "" }
+        let parts = body.split(separator: "\n", omittingEmptySubsequences: false)
+        return "--- \(name) ---\n" + parts.suffix(lines).joined(separator: "\n")
+    }
+
     // MARK: - Boot
 
     func boot() {
@@ -54,7 +63,8 @@ final class QEMUController: ObservableObject {
         jitAvailable = MSTQemu.jitAvailable()
 
         appendLine("MOUSTACHE Linux · aarch64 · 真内核")
-        appendLine(jitAvailable ? "JIT: 可用（TCG 全速）" : "JIT: 未开启（回退 split-wx，会明显变慢）")
+        appendLine("引擎: TCI 解释器（不依赖 JIT）")
+        appendLine("日志: Documents/boot.log")
         appendLine("正在装载 QEMU 引擎 …")
 
         let ok = MSTQemu.start(withArguments: arguments()) { [weak self] error in
@@ -63,6 +73,7 @@ final class QEMUController: ObservableObject {
                 DispatchQueue.main.async {
                     self.phase = .failed(error)
                     self.appendLine("引擎错误: " + error)
+                    self.appendLine(self.logTail("boot.log", lines: 24))
                 }
             } else {
                 self.connect(attempt: 0)
@@ -70,6 +81,7 @@ final class QEMUController: ObservableObject {
         }
         if !ok && phase == .booting {
             phase = .failed("引擎启动失败")
+            appendLine(logTail("boot.log", lines: 24))
         }
     }
 
@@ -78,12 +90,10 @@ final class QEMUController: ObservableObject {
         var a: [String] = []
         a += ["-L", bundle + "/qemu"]
         a += ["-machine", "virt"]
-        a += ["-cpu", "max"]
-        a += ["-smp", "2"]
+        a += ["-cpu", "cortex-a53"]
+        a += ["-smp", "1"]
         a += ["-m", "512"]
-        var accel = "tcg,thread=multi,tb-size=128"
-        if !jitAvailable { accel += ",split-wx=on" }
-        a += ["-accel", accel]
+        a += ["-accel", "tcg"]
         a += ["-display", "none"]
         a += ["-monitor", "none"]
         a += ["-chardev", "socket,id=term0,host=127.0.0.1,port=\(port),server=on,wait=off,nodelay=on"]

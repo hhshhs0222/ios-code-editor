@@ -6,8 +6,8 @@ on:
   workflow_dispatch:
 
 env:
-  UTM_IPA_URL: https://github.com/utmapp/UTM/releases/download/v5.0.9-2/UTM.ipa
-  UTM_ENGINE_KEY: utm-engine-5.0.9-2
+  UTM_IPA_URL: https://github.com/utmapp/UTM/releases/download/v5.0.9-2/UTM-SE.ipa
+  UTM_ENGINE_KEY: utm-se-engine-5.0.9-2
 
 jobs:
   build:
