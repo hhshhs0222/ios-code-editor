@@ -55,7 +55,7 @@ enum Syntax {
         func paint(_ regex: NSRegularExpression, _ color: UIColor, skipInside: Bool = false) {
             regex.enumerateMatches(in: ns as String, options: [], range: full) { match, _, _ in
                 guard let m = match else { return }
-                var r = m.range
+                let r = m.range
                 if r.location == NSNotFound || r.length == 0 { return }
                 if skipInside {
                     for p in protected {

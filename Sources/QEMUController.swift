@@ -123,7 +123,7 @@ final class QEMUController: ObservableObject {
         addr.sin_addr.s_addr = inet_addr("127.0.0.1")
         let result = withUnsafePointer(to: &addr) { ptr -> Int32 in
             ptr.withMemoryRebound(to: sockaddr.self, capacity: 1) { sa in
-                connect(sock, sa, socklen_t(MemoryLayout<sockaddr_in>.size))
+                Darwin.connect(sock, sa, socklen_t(MemoryLayout<sockaddr_in>.size))
             }
         }
         guard result == 0 else {
