@@ -74,6 +74,10 @@ def extract_rootfs(tar_path, root):
     with tarfile.open(tar_path) as tar:
         for member in tar.getmembers():
             try:
+                # Alpine's rootfs uses absolute symlinks (e.g. /usr/bin/yes ->
+                # /bin/busybox); newer Pythons reject those by default.
+                tar.extract(member, root, filter="fully_trusted")
+            except TypeError:
                 tar.extract(member, root)
             except (PermissionError, OSError):
                 pass
