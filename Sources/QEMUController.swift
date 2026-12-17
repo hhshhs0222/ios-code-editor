@@ -63,7 +63,8 @@ final class QEMUController: ObservableObject {
         jitAvailable = MSTQemu.jitAvailable()
 
         appendLine("MOUSTACHE Linux · aarch64 · 真内核")
-        appendLine("引擎: TCI 解释器（不依赖 JIT）")
+        appendLine("引擎: TCI 解释器 · 单核 256MB · 静默内核")
+        appendLine("解释执行，首次启动约 30–60 秒，看到 ready 即可输入")
         appendLine("日志: Documents/boot.log")
         appendLine("正在装载 QEMU 引擎 …")
 
@@ -89,18 +90,18 @@ final class QEMUController: ObservableObject {
         let bundle = Bundle.main.bundlePath
         var a: [String] = []
         a += ["-L", bundle + "/qemu"]
-        a += ["-machine", "virt"]
+        a += ["-machine", "virt,gic-version=2"]
         a += ["-cpu", "cortex-a53"]
         a += ["-smp", "1"]
-        a += ["-m", "512"]
-        a += ["-accel", "tcg"]
+        a += ["-m", "256"]
+        a += ["-accel", "tcg,thread=single"]
         a += ["-display", "none"]
         a += ["-monitor", "none"]
         a += ["-chardev", "socket,id=term0,host=127.0.0.1,port=\(port),server=on,wait=off,nodelay=on"]
         a += ["-serial", "chardev:term0"]
         a += ["-kernel", bundle + "/Kernel/vmlinuz"]
-        a += ["-initrd", bundle + "/Kernel/initramfs.cpio.gz"]
-        a += ["-append", "console=ttyAMA0,115200 rdinit=/init loglevel=4"]
+        a += ["-initrd", bundle + "/Kernel/initramfs.cpio"]
+        a += ["-append", "console=ttyAMA0,115200 rdinit=/init quiet loglevel=0 nosmp nowatchdog nokaslr"]
         a += ["-netdev", "user,id=n0"]
         a += ["-device", "virtio-net-device,netdev=n0"]
         return a

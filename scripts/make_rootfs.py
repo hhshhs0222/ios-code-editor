@@ -20,31 +20,44 @@ BASE = f"https://dl-cdn.alpinelinux.org/alpine/{ALPINE}/releases/aarch64"
 OUT = os.environ.get("OUT_DIR", "build/kernel")
 
 INIT_SCRIPT = r"""#!/bin/busybox sh
-export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH=/sbin:/usr/sbin:/bin:/usr/bin
 export HOME=/root
-/bin/busybox mount -t proc none /proc
-/bin/busybox mount -t sysfs none /sys
-/bin/busybox mount -t devtmpfs none /dev 2>/dev/null
-/bin/busybox mkdir -p /dev/pts /tmp /run /root /mnt
-/bin/busybox mount -t devpts none /dev/pts 2>/dev/null
-/bin/busybox mount -t tmpfs none /tmp 2>/dev/null
-/bin/busybox mount -t tmpfs none /run 2>/dev/null
-/bin/busybox hostname moustache
+busybox mount -t proc none /proc
+busybox mount -t sysfs none /sys
+busybox mount -t devtmpfs none /dev 2>/dev/null
+busybox mkdir -p /tmp /run
+busybox mount -t tmpfs none /tmp 2>/dev/null
+busybox hostname moustache
 echo 127.0.0.1 localhost > /etc/hosts
-echo moustache > /etc/hostname
 echo "nameserver 10.0.2.3" > /etc/resolv.conf
-/bin/busybox ip link set lo up 2>/dev/null
-/bin/busybox ip link set eth0 up 2>/dev/null
-/bin/busybox udhcpc -i eth0 -q -n -t 4 -b 2>/dev/null
-echo ""
-echo "  MOUSTACHE Linux  ·  aarch64  ·  Alpine $(cat /etc/alpine-release 2>/dev/null)"
-echo "  真内核 $(uname -r)  ·  内存 $(free -m | awk 'NR==2{print $2}') MB  ·  $(nproc) 核"
-echo ""
-echo "  左边写代码，点 ▶ 运行；这里也可以直接敲命令。"
-echo ""
+busybox ip link set lo up 2>/dev/null
+busybox ip link set eth0 up 2>/dev/null
+busybox udhcpc -i eth0 -q -n -t 2 -b >/dev/null 2>&1 &
+printf "
+  MOUSTACHE Linux Â· aarch64 Â· Alpine %s
+
+  ready Â· type commands, or press â¶ to run the file
+
+" "$(cat /etc/alpine-release 2>/dev/null)"
 echo MSTREADY
 exec /bin/sh -i < /dev/ttyAMA0 > /dev/ttyAMA0 2>&1
 """
+
+# Directories that cost boot time and carry no runtime value on a serial console.
+TRIM_DIRS = [
+    "usr/share/man",
+    "usr/share/doc",
+    "usr/share/info",
+    "usr/share/i18n",
+    "usr/share/zoneinfo",
+    "usr/share/gdb",
+    "usr/lib/modules",
+    "usr/lib/gcc",
+    "usr/lib/python3.12",
+    "usr/lib/python3",
+    "var/cache/apk",
+    "var/cache/misc",
+]
 
 
 def fetch(url, dest=None):
@@ -83,10 +96,16 @@ def extract_rootfs(tar_path, root):
                 pass
 
 
-def cpio_newc(entries, out_file):
-    """entries: list of (archive_name, source_path, forced_bytes or None)"""
+def cpio_newc(entries, out_file, compress=False):
+    """entries: list of (archive_name, source_path, forced_bytes or None)
+
+    Uncompressed by default: on an interpreter-only engine the guest CPU has to
+    execute the kernel's gunzip on every boot, which costs far more than reading
+    a few extra megabytes.
+    """
     ino = 1
-    with gzip.open(out_file, "wb", compresslevel=9) as out:
+    opener = gzip.open if compress else open
+    with opener(out_file, "wb") as out:
         for name, src, data in entries:
             st = os.lstat(src) if src else None
             if data is not None:
@@ -127,6 +146,33 @@ def cpio_newc(entries, out_file):
         out.write(b"\0" * 3)
 
 
+def trim(root):
+    freed = 0
+    for rel in TRIM_DIRS:
+        path = os.path.join(root, rel)
+        if not os.path.isdir(path):
+            continue
+        for dirpath, _, filenames in os.walk(path):
+            for fn in filenames:
+                try:
+                    freed += os.path.getsize(os.path.join(dirpath, fn))
+                except OSError:
+                    pass
+        shutil.rmtree(path, ignore_errors=True)
+    for rel in ("etc/motd", "etc/profile.d/color_prompt.sh"):
+        path = os.path.join(root, rel)
+        if os.path.exists(path):
+            try:
+                freed += os.path.getsize(path)
+            except OSError:
+                pass
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    print("trimmed %.1f MB" % (freed / 1048576.0))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     work = os.path.join(OUT, "work")
@@ -142,6 +188,8 @@ def main():
     kernel = os.path.join(OUT, "vmlinuz")
     if not os.path.exists(kernel):
         fetch(f"{BASE}/netboot/vmlinuz-virt", kernel)
+
+    trim(root)
 
     init_path = os.path.join(root, "init")
     with open(init_path, "w") as f:
@@ -163,8 +211,8 @@ def main():
     entries.append(("init", init_path, INIT_SCRIPT.encode()))
     entries.sort(key=lambda e: e[0])
 
-    out = os.path.join(OUT, "initramfs.cpio.gz")
-    cpio_newc(entries, out)
+    out = os.path.join(OUT, "initramfs.cpio")
+    cpio_newc(entries, out, compress=False)
     print("kernel:", kernel, os.path.getsize(kernel))
     print("initramfs:", out, os.path.getsize(out))
 

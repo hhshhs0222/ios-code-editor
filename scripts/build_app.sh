@@ -58,7 +58,7 @@ plutil -replace DTSDKName -string "iphoneos$(xcrun --sdk iphoneos --show-sdk-ver
 echo "== 引擎与内核"
 cp -R "$ROOT/build/Frameworks/." "$APP/Frameworks/"
 cp "$ROOT/build/kernel/vmlinuz" "$APP/Kernel/vmlinuz"
-cp "$ROOT/build/kernel/initramfs.cpio.gz" "$APP/Kernel/initramfs.cpio.gz"
+cp "$ROOT/build/kernel/initramfs.cpio" "$APP/Kernel/initramfs.cpio"
 if [ -d "$ROOT/build/qemu" ]; then cp "$ROOT"/build/qemu/* "$APP/qemu/" 2>/dev/null || true; fi
 
 echo "== 签名 (ad-hoc)"
