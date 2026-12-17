@@ -104,7 +104,9 @@ def cpio_newc(entries, out_file):
                 nlink = 1
 
             name_bytes = name.encode() + b"\0"
-            fields = [ino, mode, 0, 0, nlink, 0, 0, len(content), 0, 0, 0, len(name_bytes), 0]
+            # newc fields: ino, mode, uid, gid, nlink, mtime, filesize,
+            #              devmajor, devminor, rdevmajor, rdevminor, namesize, check
+            fields = [ino, mode, 0, 0, nlink, 0, len(content), 0, 0, 0, 0, len(name_bytes), 0]
             header = "070701" + "".join("%08X" % f for f in fields)
             out.write(header.encode())
             out.write(name_bytes)
